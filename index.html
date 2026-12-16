@@ -103,7 +103,7 @@ tok=tok.replace(/[!?]+/g,'').replace(/^0-0-0/,'O-O-O').replace(/^0-0/,'O-O');if(
 const r=g.move(tok,{sloppy:true});if(!r)throw new Error('Не удалось выполнить ход «'+tok+'» (после '+hist.length+' ходов). Проверьте запись.');hist.push(r)}
 return{hd,hist}}
 /* ---------- Stockfish (UCI в фоновых потоках) ---------- */
-const SF='stockfish-19-lite.js';let engName='';
+const SF='stockfish-19-lite-single.js';let engName='';
 const ownD=d=>d<=12?5:d<=16?7:9;
 function sfStart(){return new Promise((res,rej)=>{let w;try{w=new Worker(SF)}catch(e){rej(e);return}
 const t=setTimeout(()=>{w.terminate();rej(new Error('нет ответа от движка'))},25000);
