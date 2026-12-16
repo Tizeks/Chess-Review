@@ -1,4 +1,4 @@
-const C='chess-v1',A=['./','index.html','engine.js','worker.js','manifest.webmanifest','icon-192.png','icon-512.png'],X='https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js';
-self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(async c=>{await c.addAll(A);try{await c.add(new Request(X,{mode:'no-cors'}))}catch(_){}}).then(()=>self.skipWaiting())));
+const C='chess-v2',A=['./','index.html','engine.js','worker.js','manifest.webmanifest','icon-192.png','icon-512.png'],O=['stockfish-19-lite.js','stockfish-19-lite.wasm','https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js'];
+self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(async c=>{await c.addAll(A);for(const u of O){try{await c.add(new Request(u,{mode:u.startsWith('http')?'no-cors':'same-origin'}))}catch(_){}}}).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!=C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
-self.addEventListener('fetch',e=>{if(e.request.method!='GET')return;e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request).then(x=>{const y=x.clone();caches.open(C).then(c=>c.put(e.request,y));return x}).catch(()=>caches.match('index.html'))))});
+self.addEventListener('fetch',e=>{if(e.request.method!='GET')return;e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request).then(x=>{if(x.ok){const y=x.clone();caches.open(C).then(c=>c.put(e.request,y))}return x}).catch(()=>caches.match('index.html'))))});
