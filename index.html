@@ -57,7 +57,7 @@ input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--l
 .sel::after{content:"";position:absolute;inset:0;background:rgba(70,150,255,.5)}
 .pi{width:calc(var(--s)*.92);height:calc(var(--s)*.92);display:block;pointer-events:none}
 .acc{display:flex;justify-content:space-around;margin-bottom:10px}.acc div{text-align:center}.acc b{display:block;font-size:26px}
-.sg{display:grid;grid-template-columns:42px 1fr 42px;gap:4px 8px;text-align:center;font-size:14px}.sg .sn{text-align:left}
+.sg{display:grid;grid-template-columns:42px 1fr 42px;gap:4px 8px;text-align:center;font-size:14px}.sg .sn{text-align:left}.z{opacity:.35}#ml button.hl{box-shadow:inset 0 -3px 0 #e07b1a}#tx{font-size:14.5px;line-height:1.45}
 </style></head><body><main>
 <h1>Разбор партии</h1>
 <section id="in" class="card">
@@ -79,7 +79,7 @@ input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--l
 <div class="card" id="sm"></div>
 <div id="wrap"><div id="ev"></div><div id="bd"></div></div>
 <div class="ctl"><button id="b0" aria-label="В начало">⏮</button><button id="b1" aria-label="Назад">◀</button><button id="b2" aria-label="Вперёд">▶</button><button id="b3" aria-label="В конец">⏭</button><button id="fl" aria-label="Перевернуть доску">⇅</button><button id="ap" aria-label="Автовоспроизведение">▷</button><button id="sn" aria-label="Звук">🔊</button><button id="tr" aria-label="Сыграть свой ход">✎</button></div>
-<div class="ctl s2"><button id="pe">⏪ ошибка</button><button id="ne">ошибка ⏩</button><select id="fl2"><option value="a">Все ходы</option><option value="b">Слабые ходы</option><option value="m">Мои слабые</option></select></div>
+<div class="ctl s2"><button id="pe">⏪ ошибка</button><button id="ne">ошибка ⏩</button><select id="fl2"><option value="m">Мои ошибки</option><option value="o">Ошибки соперника</option></select></div>
 <div class="card"><div id="tt"></div><div id="tx"></div></div>
 <div class="card"><svg id="gr" viewBox="0 0 300 64" preserveAspectRatio="none"></svg></div>
 <div class="card"><div id="ml"></div></div>
@@ -95,7 +95,7 @@ const BK=[("Испанская партия", "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O 
 function book(sans){const s=sans.map(x=>x.replace(/[+#]/g,'')).join(' ')+' ';let nm=null;for(const[n,l]of BK)if((l+' ').startsWith(s))nm=n;return nm}
 /* ---------- метки ---------- */
 const K={brilliant:{i:'!!',c:'#1baca6',n:'Блестящий ход'},great:{i:'!',c:'#5b8bb5',n:'Отличный ход'},best:{i:'★',c:'#7aa33a',n:'Лучший ход'},excellent:{i:'👍',c:'#8dae4e',n:'Очень хороший ход'},good:{i:'✓',c:'#8f9c6a',n:'Хороший ход'},book:{i:'📖',c:'#a0825c',n:'Дебютный ход'},inacc:{i:'?!',c:'#e0a800',n:'Неточность'},mistake:{i:'?',c:'#e07b1a',n:'Ошибка'},miss:{i:'✕',c:'#e5604f',n:'Упущенный шанс'},blunder:{i:'??',c:'#c0302b',n:'Зевок'}};
-const VT={brilliant:'Блестящая идея: жертва материала оправданна, движок подтверждает, что позиция остаётся в порядке.',great:'Очень сильный ход: он использует промах соперника или находит нужное продолжение и резко меняет ход партии.',best:'Это лучший ход по версии движка.',excellent:'Практически идеальный ход, почти не уступает лучшему.',good:'Надёжный ход, позиция сохраняется.',book:'Теоретический дебютный ход.',inacc:'Неточность: теряется примерно {x} пешки оценки.',mistake:'Ошибка: ход отдаёт около {x} пешки оценки и даёт сопернику шанс.',miss:'Упущенный шанс: соперник ошибся, но ход не использует преимущество (теряется около {x} пешки).',blunder:'Зевок: ход резко ухудшает позицию (около {x} пешки).'};
+const VT={brilliant:'Блестящая жертва: материал отдан не зря.',great:'Сильный ход, меняет ход партии.',best:'Лучший ход движка.',excellent:'Почти идеально.',good:'Надёжный ход.',book:'Теория.',inacc:'Неточность: около −{x} пешки.',mistake:'Ошибка: около −{x} пешки.',miss:'Упущен шанс: около −{x} пешки.',blunder:'Зевок: около −{x} пешки.'};
 const PN={p:'Пешка',n:'Конь',b:'Слон',r:'Ладья',q:'Ферзь',k:'Король'},PA={p:'пешку',n:'коня',b:'слона',r:'ладью',q:'ферзя',k:'короля'};
 const G={p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'},gl=p=>G[p.toLowerCase()]+'\uFE0E';
 const fmt=e=>Math.abs(e)>9e4?(e>0?'+М':'−М'):(e>0?'+':e<0?'−':'')+Math.abs(e/100).toFixed(1);
@@ -183,19 +183,23 @@ const bs=R.sc,pm=i?mv[i-1]:null,mb=i?-pm.ps:0,prevLw=pm?pm.lw:0;
 let loss=Math.max(0,bs-ps);const best=bestFT==m.from+m.to||loss<=0;if(best)loss=0;
 const lw=best?0:Math.max(0,wp(bs)-wp(ps)),wa=wp(ps),dw=wa-wp(mb),acc=Math.max(0,Math.min(100,103.1668*Math.exp(-0.04354*lw)-3.1669)),bk=i<22?book(sans):null;
 const cv=ca.moves({verbose:true}).filter(x=>x.to==m.to&&x.captured).map(x=>V[x.piece]);
-const sac=cv.length&&Math.min(...cv)<=V[m.piece]-150&&V[m.piece]>=300&&V[m.piece]-(V[m.captured]||0)>=200;
+const toSq=(8-m.to[1])*16+'abcdefgh'.indexOf(m.to[0]),dfd=att(parse(fa).b,toSq,m.color=='w');
+const sac=cv.length>0&&V[m.piece]>=300&&V[m.piece]-(V[m.captured]||0)>=200&&(Math.min(...cv)<=V[m.piece]-150||!dfd);
+let pvSac=false;
+try{if(RN.pv&&RN.pv.length>1){const mt=f=>{let s=0;for(const ch of f.split(' ')[0]){const v=V[ch.toLowerCase()];if(v&&/[a-z]/i.test(ch))s+=ch==ch.toUpperCase()?v:-v}return s},sg=m.color=='w'?1:-1,m0=sg*mt(fb),c2=new Chess(fa),mk=u=>u&&c2.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]});
+if(mk(RN.pv[0])){const a1=sg*mt(c2.fen());let a2=a1;if(mk(RN.pv[1]))a2=sg*mt(c2.fen());pvSac=Math.min(a1,a2)-m0<=-200}}}catch(e){}
 let c;
 if(bk&&lw<=5)c='book';
-else if(sac&&lw<=3&&wa>=40&&wp(bs)<90)c='brilliant';
+else if((sac||pvSac)&&lw<=3&&wa>=45&&(wp(bs)<97||ps>9e4))c='brilliant';
 else if(lw<=2&&((dw>=15&&prevLw>=7)||(ps>9e4&&mb<9e4)||(best&&R.only&&bs<500&&bs>-400&&!(pm&&pm.captured&&m.captured&&pm.to==m.to))))c='great';
 else if(prevLw>=10&&lw>=7&&lw<25&&wp(bs)>=60)c='miss';
 else c=best?'best':lw<=2?'excellent':lw<=5?'good':lw<=10?'inacc':lw<=20?'mistake':'blunder';
-let rp=null,bl=null,wk='',bpv='',rpv='';
-if(['inacc','mistake','miss','blunder'].includes(c)){try{bpv=pvSan(fb,R.pv,6);rpv=RN.pv?pvSan(fa,RN.pv,6):''}catch(e){}}
+let rp=null,bl=null,wk='',bpv='',rpv='',bpvU=[],rpvU=[];
+if(['inacc','mistake','miss','blunder'].includes(c)){try{bpv=pvSan(fb,R.pv,5);rpv=RN.pv?pvSan(fa,RN.pv,5):'';bpvU=(R.pv||[]).slice(0,5);rpvU=(RN.pv||[]).slice(0,5)}catch(e){}}
 if(['inacc','mistake','miss','blunder'].includes(c)){{const pb=parse(fa).b;wk=hang(pb,m.color=='w').map(q=>PN[pb[q].toLowerCase()].toLowerCase()+' '+sqn(q)).join(', ')}const sg=m.color=='w'?1:-1,dd=4,pk=o=>o&&{san:o.san,piece:o.piece,from:o.from,to:o.to,captured:o.captured};
 if(!/#/.test(m.san)&&!ca.game_over()&&RN.m){const x=pvx(fa,dd,RN.m);if(x){const l=mvs(fa,[x.m1,x.m2]);if(l[0])rp={a:pk(l[0]),d:sg*x.d}}}
 if(R.m){const x=pvx(fb,dd,R.m);if(x)bl={d:sg*x.d}}}
-mv.push({...m,ps,loss,lw,acc,cls:c,best:bestSan,bk,rp,bl,wk,bpv,rpv,bw:m.color=='w'?bs:-bs,bm:bestMv?{piece:bestMv.piece,from:bestMv.from,to:bestMv.to,captured:bestMv.captured,san:bestMv.san,flags:bestMv.flags}:null,w:m.color=='w'?ps:-ps});
+mv.push({...m,ps,loss,lw,acc,cls:c,best:bestSan,bk,rp,bl,wk,bpv,rpv,bpvU,rpvU,bw:m.color=='w'?bs:-bs,bm:bestMv?{piece:bestMv.piece,from:bestMv.from,to:bestMv.to,captured:bestMv.captured,san:bestMv.san,flags:bestMv.flags}:null,w:m.color=='w'?ps:-ps});
 }
 let op='';for(let k=1;k<=Math.min(n,22);k++){const b=book(sans.slice(0,k));if(b)op=b}
 A={fens,mv,hd,n,ev:[0,...mv.map(x=>x.w)],sc:RT.map(r=>r.sc),bm:RT.map(r=>r.m?sqn(r.m[0])+sqn(r.m[1]):'')};cur=0;alt=false;gh=null;sel=null;tryMode=false;$('tr').classList.remove('on');
@@ -206,38 +210,26 @@ $('ml').innerHTML=h;summary();applyFilter();
 $('pgw').style.display='none';$('go').disabled=false;$('in').hidden=true;$('an').hidden=false;render();
 }
 function note(i){
-if(!i)return{t:'Начальная позиция',c:'var(--mut)',x:'Листайте партию кнопками ниже или стрелками на клавиатуре: метка появится над фигурой, которая сделала ход.'};
-const m=A.mv[i-1],w=m.color=='w',mine=w==($('me').value=='w'),k=K[m.cls];
-let t=`${mine?'Вы':'Соперник'}: ${PN[m.piece]} ${m.from}–${m.to}`+(m.captured?`, берёт ${PA[m.captured]}`:'')+(/[kq]/.test(m.flags)?' (рокировка)':'')+(m.promotion?', превращение':'')+(/#/.test(m.san)?', мат!':/\+/.test(m.san)?', шах':'')+'. ';
-t+=VT[m.cls].replace('{x}',(m.loss/100).toFixed(1)).replace(m.bk&&m.cls=='book'?'':'§','')+(m.cls=='book'&&m.bk?' '+m.bk+'.':'')+' ';
-const pw=A.ev[i-1],cw=A.ev[i],dm=(w?1:-1)*(cw-pw),side=w?'белых':'чёрных';
-t+=`Оценка ${fmt(pw)} → ${fmt(cw)} (шансы белых ${Math.round(wp(pw))}% → ${Math.round(wp(cw))}%): ${stat(cw)}. `;
-if(Math.abs(dm)>=100&&Math.abs(dm)<9e4)t+=`Положение ${side} ${dm>0?'улучшилось':'ухудшилось'} на ${(Math.abs(dm)/100).toFixed(1)} пешки. `;
-t+=timeNote(i,m);
-if(['inacc','mistake','miss','blunder'].includes(m.cls)&&m.bm){const b=m.bm,N=x=>(x/100).toFixed(1),LO=mine?'Вы':'Соперник',lo=mine?'вы':'соперник';
-if(m.rp){const a=m.rp.a,ml=Math.max(0,-m.rp.d);
-t+=`\n\n${mine?'Соперник может ответить':'Вы можете ответить'} ⟪${a.san}: ${PN[a.piece].toLowerCase()} ${a.from}–${a.to}⟫`+(a.captured?`, забирая ${PA[a.captured]}`:'')+(/#/.test(a.san)?' (мат)':/\+/.test(a.san)?' (шах)':'')+'. ';
-t+=m.ps<-9e4?`После этого ${lo} получает форсированный мат. `:
-a.captured&&a.to==m.to&&ml>=150?`Ход оставил ${m.piece=='p'?'пешку':'фигуру'} без надёжной защиты: ${lo} теряет её, итоговый урон около ${N(ml)} пешки. `:
-a.captured&&ml>=150?`${LO} теряет ${PA[a.captured]}, общий урон около ${N(ml)} пешки. `:
-ml>=150?`Это создаёт угрозу, после которой ${lo} теряет около ${N(ml)} пешки материала. `:
-`Материал почти не страдает, но ${mine?'соперник получает':'вы получаете'} инициативу: оценка ${fmt(cw)} (${stat(cw)}). `}
-if(m.wk)t+=`\n\nПод боем без защиты после хода: ${m.wk}. `;
+if(!i)return{t:'Начальная позиция',c:'var(--mut)',x:'Листайте партию кнопками. Метка над фигурой показывает оценку хода.'};
+const m=A.mv[i-1],w=m.color=='w',mine=w==($('me').value=='w'),k=K[m.cls],N=x=>(x/100).toFixed(1);
+let t=`${mine?'Вы':'Соперник'}: ${PN[m.piece].toLowerCase()} ${m.from}–${m.to}`+(m.captured?`, берёт ${PA[m.captured]}`:'')+(/[kq]/.test(m.flags)?' (рокировка)':'')+(m.promotion?', превращение':'')+(/#/.test(m.san)?', мат!':/\+/.test(m.san)?', шах':'')+'. ';
+t+=VT[m.cls].replace('{x}',N(m.loss))+(m.cls=='book'&&m.bk?' '+m.bk+'.':'')+'\n';
+const pw=A.ev[i-1],cw=A.ev[i];
+t+=`Оценка ${fmt(pw)} → ${fmt(cw)} · шансы белых ${Math.round(wp(pw))}% → ${Math.round(wp(cw))}%.`+timeNote(i,m);
+if(isBad(m)&&m.bm){const b=m.bm,ml=m.rp?Math.max(0,-m.rp.d):0;
+if(m.rp){const a=m.rp.a;t+=`\n\n${mine?'Ответ соперника':'Ваш ответ'}: ⟪${a.san}⟫`+(m.ps<-9e4?' — мат.':a.captured?`, берёт ${PA[a.captured]}`+(ml>=150?` (${mine?'−':'+'}${N(ml)})`:'')+'.':ml>=150?` — угроза (${mine?'−':'+'}${N(ml)}).`:' — инициатива у '+(mine?'соперника.':'вас.'))}
+if(m.wk)t+=`\nПод боем без защиты: ${m.wk}.`;
 const why=[];
 if(/#/.test(b.san))why.push('ставит мат');
-else if(Math.abs(m.bw)>9e4)why.push('ведёт к форсированному мату');
-else{
-if(b.captured)why.push(`берёт ${PA[b.captured]}`+(m.bl&&m.bl.d>=100?` и выигрывает около ${N(m.bl.d)} пешки материала`:''));
-else if(m.bl&&m.bl.d>=100)why.push(`выигрывает около ${N(m.bl.d)} пешки материала в ближайших ходах`);
-if(/\+/.test(b.san))why.push('даёт шах и забирает инициативу');
-if(/[kq]/.test(b.flags||''))why.push('рокировка уводит короля в безопасность и вводит ладью в игру');
-if(m.rp&&m.rp.d<=-100&&(!m.bl||m.bl.d>-50))why.push(`не отдаёт материал, тогда как сыгранный ход стоил около ${N(-m.rp.d)} пешки`);
-if(!why.length){if((b.piece=='n'||b.piece=='b')&&/[18]/.test(b.from[1]))why.push('развивает фигуру на активную позицию');
-else if(b.piece=='p'&&/[c-f]/.test(b.to[0])&&/[45]/.test(b.to[1]))why.push('занимает центр');
-else why.push('улучшает расположение фигур и не ослабляет позицию')}}
-t+=`\n\nКак лучше: ⟦${m.best} — ${PN[b.piece].toLowerCase()} ${b.from}–${b.to}⟧`+(b.captured?`, взятие: ${PA[b.captured]}`:'')+(/#/.test(b.san)?', мат':/\+/.test(b.san)?', шах':'')+`. Почему: ${why.join('; ')}. `;
-if(Math.abs(m.bw)<=9e4)t+=`После него оценка была бы около ${fmt(m.bw)} (${stat(m.bw)}) вместо ${fmt(cw)}.`}
-if(m.bpv)t+=`\n\nЛучшая линия: ${m.bpv}`;if(m.rpv)t+=`\n\nВероятное продолжение после сыгранного хода: ${m.rpv}`;
+else if(Math.abs(m.bw)>9e4)why.push('ведёт к мату');
+else{if(b.captured)why.push(`берёт ${PA[b.captured]}`);
+else if(m.bl&&m.bl.d>=100)why.push('выигрывает материал');
+if(/\+/.test(b.san))why.push('даёт шах');
+if(/[kq]/.test(b.flags||''))why.push('рокировка');
+if(m.rp&&m.rp.d<=-100&&(!m.bl||m.bl.d>-50))why.push('не отдаёт материал');
+if(!why.length)why.push((b.piece=='n'||b.piece=='b')&&/[18]/.test(b.from[1])?'развивает фигуру':b.piece=='p'&&/[c-f]/.test(b.to[0])&&/[45]/.test(b.to[1])?'занимает центр':'улучшает позицию')}
+t+=`\n\nЛучше: ⟦${m.best}⟧, ${why.slice(0,2).join(', ')}`+(Math.abs(m.bw)>9e4?'.':` (оценка ${fmt(m.bw)}).`);
+if(m.bpv)t+=`\nЛиния: ⟬${m.bpv}⟭`;if(m.rpv)t+=`\nПосле сыгранного: ⟮${m.rpv}⟯`}
 return{t:`${k.i} ${k.n} · ${m.san}`,c:k.c,x:t};
 }
 const bd=$('bd'),sqs=[];for(let i=0;i<64;i++){const e=document.createElement('div');bd.appendChild(e);sqs.push(e)}
@@ -261,13 +253,13 @@ const[x1,y1]=P(bb.from),[x2,y2]=P(bb.to),kn=bb.piece=='n',hz=Math.abs(x2-x1)>Mat
 ar.innerHTML=`<polyline points="${x1},${y1} ${kn?cx+','+cy+' ':''}${bx},${by}" fill="none" stroke="#2f7bd9" stroke-width=".18" stroke-linecap="round" stroke-linejoin="round"/><polygon points="${x2},${y2} ${bx-uy*.24},${by+ux*.24} ${bx+uy*.24},${by-ux*.24}" fill="#2f7bd9"/>`}
 const e=gh&&gh.ev!=null?gh.ev:A.ev[cur],pc=wp(e);
 $('ev').style.background=`linear-gradient(${flip?'to bottom':'to top'},#fff ${pc}%,#2b2f35 ${pc}%)`;
-const o=gh&&gh.o?gh.o:note(cur);$('tt').textContent=o.t;$('tt').style.background=o.c;$('tx').innerHTML=o.x.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace('⟦',`<a data-k="1" class="${alt==1?'on':''}" role="button">`).replace('⟪',`<a data-k="2" class="${alt==2?'on':''}" role="button">`).replace(/[⟧⟫]/g,'</a>');
+const o=gh&&gh.o?gh.o:note(cur);$('tt').textContent=o.t;$('tt').style.background=o.c;$('tx').innerHTML=o.x.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace('⟦',`<a data-k="1" class="${alt==1?'on':''}" role="button">`).replace('⟪',`<a data-k="2" class="${alt==2?'on':''}" role="button">`).replace('⟬',`<a data-k="3" class="${lineK==3?'on':''}" role="button">`).replace('⟮',`<a data-k="4" class="${lineK==4?'on':''}" role="button">`).replace(/[⟧⟫⟭⟯]/g,'</a>');
 document.querySelectorAll('#ml button').forEach(b=>b.classList.toggle('on',+b.dataset.i==cur));
 const on=document.querySelector('#ml button.on');if(on){const L=$('ml'),t=on.offsetTop,b=t+on.offsetHeight;if(t<L.scrollTop)L.scrollTop=t-4;else if(b>L.scrollTop+L.clientHeight)L.scrollTop=b-L.clientHeight+4}
 const st=300/A.n,pts=A.ev.map((v,i)=>`${(i*st).toFixed(1)},${(32-28*(wp(v)-50)/50).toFixed(1)}`).join(' ');
 $('gr').innerHTML=`<line x1="0" x2="300" y1="32" y2="32" stroke="var(--line)"/><polyline points="${pts}" fill="none" stroke="var(--ac)" stroke-width="2" vector-effect="non-scaling-stroke"/><line x1="${cur*st}" x2="${cur*st}" y1="0" y2="64" stroke="#e5604f" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
 }
-const mvTo=k=>{const nk=Math.max(0,Math.min(A.n,k)),fw=nk==cur+1&&!gh;cur=nk;alt=false;gh=null;sel=null;tryId++;render(fw?A.mv[cur-1]:null);if(fw)sound(A.mv[cur-1])};
+const mvTo=k=>{stopLine();const nk=Math.max(0,Math.min(A.n,k)),fw=nk==cur+1&&!gh;cur=nk;alt=false;gh=null;sel=null;tryId++;render(fw?A.mv[cur-1]:null);if(fw)sound(A.mv[cur-1])};
 $('b0').onclick=()=>mvTo(0);$('b1').onclick=()=>mvTo(cur-1);$('b2').onclick=()=>mvTo(cur+1);$('b3').onclick=()=>mvTo(A.n);
 $('fl').onclick=()=>{flip=!flip;render()};
 $('ml').onclick=e=>{const b=e.target.closest('button');if(b)mvTo(+b.dataset.i)};
@@ -275,7 +267,7 @@ $('gr').onclick=e=>{const r=$('gr').getBoundingClientRect();mvTo(Math.round((e.c
 $('me').onchange=()=>{if(A){render();applyFilter()}};
 addEventListener('keydown',e=>{if(!A||$('an').hidden)return;if(e.key=='ArrowLeft')mvTo(cur-1);if(e.key=='ArrowRight')mvTo(cur+1)});
 addEventListener('resize',render);
-$('tx').onclick=e=>{const a=e.target.closest('a');if(a){const k=+a.dataset.k;alt=alt==k?0:k;gh=null;render()}};
+$('tx').onclick=e=>{const a=e.target.closest('a');if(a){const k=+a.dataset.k;if(k>2){playLine(k);return}stopLine();alt=alt==k?0:k;gh=null;render()}};
 $('nw').onclick=()=>{stopAP();alt=false;$('an').hidden=true;$('in').hidden=false};
 /* ===== расширения: проценты шансов, сводка, фильтр, загрузка партий, звук, автоход, свой ход ===== */
 const wp=c=>{if(c>9e4)return 100;if(c<-9e4)return 0;c=Math.max(-1000,Math.min(1000,c));return 50+50*(2/(1+Math.exp(-0.00368208*c))-1)};
@@ -287,14 +279,14 @@ function pvSan(fen,u,n){if(!u||!u.length)return '';const c=new Chess(fen),p=fen.
 for(const x of u.slice(0,n)){const m=c.move({from:x.slice(0,2),to:x.slice(2,4),promotion:x[4]});if(!m)break;o.push(w?k+'.'+m.san:(f?k+'...':'')+m.san);if(!w)k++;w=!w;f=false}return o.join(' ')}
 function timeNote(i,m){if(m.clk==null)return '';const tcs=A.hd.TimeControl||'',tc=tcs.includes('/')?null:tcs.match(/^(\d+)(?:\+(\d+))?/),base=tc?+tc[1]:0,inc=tc&&tc[2]?+tc[2]:0,pv=i>=3?A.mv[i-3].clk:null;
 const sp=pv!=null?pv-m.clk+inc:(base?base-m.clk+inc:null),f=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')},tr=base&&m.clk<Math.max(15,base*.05);
-return `⏱ ${sp!=null?'Потрачено '+Math.max(0,Math.round(sp))+' с, ':''}осталось ${f(m.clk)}${tr?' — цейтнот':''}. `+(tr&&isBad(m)?'Возможно, ошибка связана с нехваткой времени. ':'')}
+return ` ⏱ ${sp!=null?Math.max(0,Math.round(sp))+' с, ':''}осталось ${f(m.clk)}${tr?' (цейтнот)':''}.`}
 function summary(){const S={w:{a:[],c:{}},b:{a:[],c:{}}};A.mv.forEach(x=>{const s=S[x.color];s.a.push(x.acc);s.c[x.cls]=(s.c[x.cls]||0)+1});
 const av=a=>a.length?(a.reduce((p,q)=>p+q,0)/a.length).toFixed(1):'–';
 let h=`<div class="acc"><div><b>${av(S.w.a)}%</b><span class="mut">${esc(A.hd.White||'Белые')}</span></div><div><b>${av(S.b.a)}%</b><span class="mut">${esc(A.hd.Black||'Чёрные')}</span></div></div><div class="sg">`;
-for(const k in K){const a=S.w.c[k]||0,b=S.b.c[k]||0;if(a||b)h+=`<span>${a}</span><span class="sn"><i class="dot" style="background:${K[k].c}">${K[k].i}</i> ${K[k].n}</span><span>${b}</span>`}
+for(const k in K){const a=S.w.c[k]||0,b=S.b.c[k]||0;{const z=a||b?'':' z';h+=`<span class="${z}">${a}</span><span class="sn${z}"><i class="dot" style="background:${K[k].c}">${K[k].i}</i> ${K[k].n}</span><span class="${z}">${b}</span>`}}
 $('sm').innerHTML=h+'</div><p class="mut" style="margin:8px 0 0">Точность считается по изменению шансов на победу, как на Lichess.</p>'}
-function applyFilter(){const f=$('fl2').value,me=$('me').value;document.querySelectorAll('#ml button').forEach(b=>{const x=A.mv[+b.dataset.i-1];b.style.display=f=='a'||(isBad(x)&&(f=='b'||x.color==me))?'':'none'});document.querySelectorAll('#ml .n').forEach(n=>n.style.display=f=='a'?'':'none')}
-function jump(dir){const me=$('me').value,f=$('fl2').value;for(let i=cur+dir;i>=1&&i<=A.n;i+=dir){const x=A.mv[i-1];if(isBad(x)&&(f!='m'||x.color==me)){mvTo(i);return}}}
+function applyFilter(){const f=$('fl2').value,me=$('me').value;document.querySelectorAll('#ml button').forEach(b=>{const x=A.mv[+b.dataset.i-1];b.classList.toggle('hl',isBad(x)&&(f=='m'?x.color==me:x.color!=me))})}
+function jump(dir){const me=$('me').value,f=$('fl2').value;for(let i=cur+dir;i>=1&&i<=A.n;i+=dir){const x=A.mv[i-1];if(isBad(x)&&(f=='m'?x.color==me:x.color!=me)){mvTo(i);return}}}
 function beep(f,d,v){if(!snd)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(v||.15,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}}
 function sound(x){if(/#/.test(x.san))beep(180,.5);else if(/\+/.test(x.san))beep(660,.2);else if(x.captured)beep(240,.12,.25);else beep(420,.07)}
 function stopAP(){if(apT){clearInterval(apT);apT=null;$('ap').textContent='▷'}}
@@ -337,8 +329,14 @@ bd.onclick=async e=>{if(!tryMode||!A)return;const el=e.target.closest('.sq'),i=s
 const idx=flip?63-i:i,nm='abcdefgh'[idx&7]+(8-(idx>>3)),fen=A.fens[cur],c=new Chess(fen),pc=c.get(nm);
 if(sel&&sel!=nm){const mm=c.move({from:sel,to:nm,promotion:'q'});if(mm){sel=null;await tryMove(fen,mm);return}}
 sel=pc&&pc.color==c.turn()?nm:null;gh=null;tryId++;render()};
-$('tr').onclick=()=>{tryMode=!tryMode;sel=null;tryId++;$('tr').classList.toggle('on',tryMode);
+$('tr').onclick=()=>{stopLine();tryMode=!tryMode;sel=null;tryId++;$('tr').classList.toggle('on',tryMode);
 gh=tryMode?{fen:A.fens[cur],mv:null,ev:null,o:{t:'✎ Свой ход',c:'var(--ac)',x:'Режим включён: нажмите фигуру, затем поле, куда хотите пойти (ходит сторона, чья очередь в текущей позиции). Stockfish оценит ваш ход и сравнит с лучшим. Нажмите ✎ ещё раз, чтобы выйти.'}}:null;render()};
+let lineT=null,lineK=null;
+function stopLine(){clearInterval(lineT);lineT=null;lineK=null}
+function playLine(k){const m=A.mv[cur-1];if(!m)return;if(lineK==k){stopLine();render();return}stopLine();
+const u=k==3?m.bpvU:m.rpvU;if(!u||!u.length)return;const c=new Chess(k==3?A.fens[cur-1]:A.fens[cur]);alt=0;lineK=k;gh={fen:c.fen(),mv:null,ev:null,o:null};render();let n=0;
+lineT=setInterval(()=>{const x=u[n++],mm=x&&c.move({from:x.slice(0,2),to:x.slice(2,4),promotion:x[4]});if(!mm){stopLine();render();return}
+gh={fen:c.fen(),mv:{from:mm.from,to:mm.to,san:mm.san},ev:null,o:null};const end=n>=u.length;if(end){clearInterval(lineT);lineT=null;lineK=null}render({from:mm.from,to:mm.to});sound(mm)},900)}
 $('go').onclick=()=>{pickMe();analyze()};
 
 $('smp').onclick=()=>{$('ta').value='[Event "Лондон, «Бессмертная партия»"]\n[Date "1851.06.21"]\n[White "Андерсен"]\n[Black "Кизерицкий"]\n[Result "1-0"]\n\n1. e4 e5 2. f4 exf4 3. Bc4 Qh4+ 4. Kf1 b5 5. Bxb5 Nf6 6. Nf3 Qh6 7. d3 Nh5 8. Nh4 Qg5 9. Nf5 c6 10. g4 Nf6 11. Rg1 cxb5 12. h4 Qg6 13. h5 Qg5 14. Qf3 Ng8 15. Bxf4 Qf6 16. Nc3 Bc5 17. Nd5 Qxb2 18. Bd6 Bxg1 19. e5 Qxa1+ 20. Ke2 Na6 21. Nxg7+ Kd8 22. Qf6+ Nxf6 23. Be7# 1-0'};
