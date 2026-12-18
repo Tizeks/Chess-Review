@@ -136,7 +136,7 @@ async function sfRoot(w,fen,d,chk,mp){const s=parse(fen),lg=gen(s).filter(m=>go(
 if(!lg.length)return root(fen,1);
 const r=await sfGo(w,fen,lg.length==1?Math.min(d,8):d,mp);if(!r||!r.best)throw new Error('таймаут');
 const m=lg.find(x=>sqn(x[0])+sqn(x[1])==r.best.slice(0,4))||lg[0],a=r.inf[1]?r.inf[1].sc:0,b2=r.inf[2];
-return{sc:a,m,pv:r.inf[1]&&r.inf[1].pv,only:!!(chk&&lg.length>2&&sqn(m[0])+sqn(m[1])==chk&&Math.abs(a)<9e4&&b2&&b2.sc<a-150)}}
+return{sc:a,m,pv:r.inf[1]&&r.inf[1].pv,sc2:b2?b2.sc:null,only:!!(chk&&lg.length>2&&sqn(m[0])+sqn(m[1])==chk&&Math.abs(a)<9e4&&b2&&b2.sc<a-150)}}
 async function runSF(items,d,prog){const N=Math.max(1,Math.min((navigator.hardwareConcurrency||2)-1,6));
 const st=await Promise.allSettled(Array.from({length:N},sfStart)),ws=st.filter(x=>x.status=='fulfilled').map(x=>x.value);
 if(!ws.length)throw st[0].reason;
@@ -194,12 +194,13 @@ else if((sac||pvSac)&&lw<=3&&wa>=45&&(wp(bs)<97||ps>9e4))c='brilliant';
 else if(lw<=2&&((dw>=15&&prevLw>=7)||(ps>9e4&&mb<9e4)||(best&&R.only&&bs<500&&bs>-400&&!(pm&&pm.captured&&m.captured&&pm.to==m.to))))c='great';
 else if(prevLw>=10&&lw>=7&&lw<25&&wp(bs)>=60)c='miss';
 else c=best?'best':lw<=2?'excellent':lw<=5?'good':lw<=10?'inacc':lw<=20?'mistake':'blunder';
-let rp=null,bl=null,wk='',bpv='',rpv='',bpvU=[],rpvU=[];
+let rp=null,bl=null,wk='',bpv='',rpv='',bpvU=[],rpvU=[],gwhy='';
+if(c=='brilliant'||c=='great'){try{const u=[m.from+m.to+(m.promotion||''),...(RN.pv||[]).slice(0,5)];gwhy=whyGood(m,fb,u,ps,bs,mb,R,sac);if(u.length>1){bpv=pvSan(fb,u,6);bpvU=u}}catch(e){}}
 if(['inacc','mistake','miss','blunder'].includes(c)){try{bpv=pvSan(fb,R.pv,5);rpv=RN.pv?pvSan(fa,RN.pv,5):'';bpvU=(R.pv||[]).slice(0,5);rpvU=(RN.pv||[]).slice(0,5)}catch(e){}}
 if(['inacc','mistake','miss','blunder'].includes(c)){{const pb=parse(fa).b;wk=hang(pb,m.color=='w').map(q=>PN[pb[q].toLowerCase()].toLowerCase()+' '+sqn(q)).join(', ')}const sg=m.color=='w'?1:-1,dd=4,pk=o=>o&&{san:o.san,piece:o.piece,from:o.from,to:o.to,captured:o.captured};
 if(!/#/.test(m.san)&&!ca.game_over()&&RN.m){const x=pvx(fa,dd,RN.m);if(x){const l=mvs(fa,[x.m1,x.m2]);if(l[0])rp={a:pk(l[0]),d:sg*x.d}}}
 if(R.m){const x=pvx(fb,dd,R.m);if(x)bl={d:sg*x.d}}}
-mv.push({...m,ps,loss,lw,acc,cls:c,best:bestSan,bk,rp,bl,wk,bpv,rpv,bpvU,rpvU,bw:m.color=='w'?bs:-bs,bm:bestMv?{piece:bestMv.piece,from:bestMv.from,to:bestMv.to,captured:bestMv.captured,san:bestMv.san,flags:bestMv.flags}:null,w:m.color=='w'?ps:-ps});
+mv.push({...m,ps,loss,lw,acc,cls:c,best:bestSan,bk,rp,bl,wk,bpv,rpv,bpvU,rpvU,gwhy,bw:m.color=='w'?bs:-bs,bm:bestMv?{piece:bestMv.piece,from:bestMv.from,to:bestMv.to,captured:bestMv.captured,san:bestMv.san,flags:bestMv.flags}:null,w:m.color=='w'?ps:-ps});
 }
 let op='';for(let k=1;k<=Math.min(n,22);k++){const b=book(sans.slice(0,k));if(b)op=b}
 A={fens,mv,hd,n,ev:[0,...mv.map(x=>x.w)],sc:RT.map(r=>r.sc),bm:RT.map(r=>r.m?sqn(r.m[0])+sqn(r.m[1]):'')};cur=0;alt=false;gh=null;sel=null;tryMode=false;$('tr').classList.remove('on');
@@ -230,6 +231,7 @@ if(m.rp&&m.rp.d<=-100&&(!m.bl||m.bl.d>-50))why.push('не отдаёт мате�
 if(!why.length)why.push((b.piece=='n'||b.piece=='b')&&/[18]/.test(b.from[1])?'развивает фигуру':b.piece=='p'&&/[c-f]/.test(b.to[0])&&/[45]/.test(b.to[1])?'занимает центр':'улучшает позицию')}
 t+=`\n\nЛучше: ⟦${m.best}⟧, ${why.slice(0,2).join(', ')}`+(Math.abs(m.bw)>9e4?'.':` (оценка ${fmt(m.bw)}).`);
 if(m.bpv)t+=`\nЛиния: ⟬${m.bpv}⟭`;if(m.rpv)t+=`\nПосле сыгранного: ⟮${m.rpv}⟯`}
+if((m.cls=='brilliant'||m.cls=='great')&&m.gwhy){t+=`\n\nПочему: ${m.gwhy}.`;if(m.bpv)t+=`\nЛиния: ⟬${m.bpv}⟭`}
 return{t:`${k.i} ${k.n} · ${m.san}`,c:k.c,x:t};
 }
 const bd=$('bd'),sqs=[];for(let i=0;i<64;i++){const e=document.createElement('div');bd.appendChild(e);sqs.push(e)}
@@ -275,6 +277,19 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const isBad=x=>['inacc','mistake','miss','blunder'].includes(x.cls);
 let PIMG=false,tryMode=false,sel=null,gh=null,sfOne=null,tryId=0,snd=true,AC=null,apT=null;
 {const im=new Image();im.onload=()=>{PIMG=true;if(A)render()};im.src='pieces/wK.svg'}
+const matF=f=>{let s=0;for(const ch of f.split(' ')[0]){const v=V[ch.toLowerCase()];if(v&&/[a-z]/i.test(ch))s+=ch==ch.toUpperCase()?v:-v}return s};
+const mateIn=sc=>{const a=Math.abs(sc);return a>=98000&&a<=99000?99000-a:Math.ceil((1e5-a)/2)};
+function lineMat(fb,u,col){const c=new Chess(fb),sg=col=='w'?1:-1,m0=sg*matF(fb);let mn=0,fin=0,k=0;for(const x of u){if(!c.move({from:x.slice(0,2),to:x.slice(2,4),promotion:x[4]}))break;k++;if(k%2==1){fin=sg*matF(c.fen())-m0;mn=Math.min(mn,fin)}}return{mn,fin}}
+function whyGood(m,fb,u,ps,bs,mb,R,sacF){const r=[],N=x=>(x/100).toFixed(1),lm=lineMat(fb,u,m.color);
+if(ps>9e4)r.push(`форсирует мат в ${mateIn(ps)}`);
+if(lm.mn<=-200)r.push(`жертвует ${N(-lm.mn)} пешки материала`+(ps>9e4?'':lm.fin>=-100?' и возвращает его':' ради атаки и позиции'));
+else if(sacF&&ps<=9e4)r.push('отдаёт материал под бой, но оценка остаётся хорошей');
+else if(lm.fin>=100)r.push(`выигрывает ${N(lm.fin)} пешки материала`);
+if(m.captured&&!r.some(x=>x.includes('материал')))r.push(`берёт ${PA[m.captured]}`);
+if(/\+/.test(m.san)&&!/#/.test(m.san)&&ps<=9e4)r.push('шах');
+if(R&&R.only&&R.sc2!=null)r.push(R.sc2<-9e4?`единственный ход: любой другой допускает мат в ${mateIn(R.sc2)}`:`единственный сильный ход: остальные слабее на ${N(bs-R.sc2)}`);
+if(!r.length)r.push(`шансы на победу ${Math.round(wp(mb))}% → ${Math.round(wp(ps))}%`);
+return r.slice(0,3).join('; ')}
 function pvSan(fen,u,n){if(!u||!u.length)return '';const c=new Chess(fen),p=fen.split(' ');let k=+p[5]||1,w=p[1]=='w',o=[],f=true;
 for(const x of u.slice(0,n)){const m=c.move({from:x.slice(0,2),to:x.slice(2,4),promotion:x[4]});if(!m)break;o.push(w?k+'.'+m.san:(f?k+'...':'')+m.san);if(!w)k++;w=!w;f=false}return o.join(' ')}
 function timeNote(i,m){if(m.clk==null)return '';const tcs=A.hd.TimeControl||'',tc=tcs.includes('/')?null:tcs.match(/^(\d+)(?:\+(\d+))?/),base=tc?+tc[1]:0,inc=tc&&tc[2]?+tc[2]:0,pv=i>=3?A.mv[i-3].clk:null;
