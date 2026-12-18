@@ -124,19 +124,19 @@ w.onerror=e=>{clearTimeout(t);w.terminate();rej(new Error(e&&e.message||'оши�
 w.onmessage=e=>{const l=String(e.data);if(l.startsWith('uciok')){w.postMessage('setoption name Threads value 1');w.postMessage('setoption name Hash value 16');w.postMessage('setoption name MultiPV value 2');w.postMessage('isready')}
 else if(l.startsWith('readyok')){clearTimeout(t);w.onmessage=null;w.onerror=null;res(w)}};
 w.postMessage('uci')})}
-function sfGo(w,fen,d,mp){return new Promise(res=>{const inf={};let stopped=false;const cap=d<=12?1200:d<=16?2500:6000;
+function sfGo(w,fen,d,mp,fresh){return new Promise(res=>{const inf={};
 const t1=setTimeout(()=>w.postMessage('stop'),40000),t2=setTimeout(()=>{w.onmessage=null;res(null)},55000);
 w.onmessage=e=>{const l=String(e.data);
 if(l.startsWith('info')&&/ pv /.test(l)&&/ score /.test(l)&&!/ (lower|upper)bound/.test(l)){const mk=l.match(/ multipv (\d+)/),cp=l.match(/ score cp (-?\d+)/),ma=l.match(/ score mate (-?\d+)/),pv=l.match(/ pv (.+)$/),dp=l.match(/ depth (\d+)/);
-if(cp||ma){const k=mk?+mk[1]:1,sc=cp?+cp[1]:(+ma[1]>0?1:-1)*(MATE-Math.abs(+ma[1]));inf[k]={sc,mv:pv[1].split(' ')[0],pv:pv[1].trim().split(' ')};
-if(k==1&&!stopped&&dp&&+dp[1]>=Math.min(d,10)&&Math.abs(sc)>=1000){stopped=true;w.postMessage('stop')}}}
+if(cp||ma){const k=mk?+mk[1]:1,sc=cp?+cp[1]:(+ma[1]>0?1:-1)*(99000-Math.abs(+ma[1]));inf[k]={sc,mv:pv[1].split(' ')[0],pv:pv[1].trim().split(' ')};}}
 else if(l.startsWith('bestmove')){clearTimeout(t1);clearTimeout(t2);w.onmessage=null;res({inf,best:l.split(' ')[1]})}};
-w.postMessage('setoption name MultiPV value '+mp);w.postMessage('position fen '+fen);w.postMessage('go depth '+d+' movetime '+cap)})}
+if(fresh)w.postMessage('ucinewgame');w.postMessage('setoption name MultiPV value '+mp);w.postMessage('position fen '+fen);w.postMessage('go depth '+d)})}
+async function sfPos(w,fen,d,mp){let r=await sfGo(w,fen,Math.min(d,10),mp,true);if(r&&r.inf[1]&&Math.abs(r.inf[1].sc)<1000&&d>10)r=await sfGo(w,fen,d,mp,false);return r}
 async function sfRoot(w,fen,d,chk,mp){const s=parse(fen),lg=gen(s).filter(m=>go(s,m,()=>1)!==undefined);
 if(!lg.length)return root(fen,1);
-const r=await sfGo(w,fen,lg.length==1?Math.min(d,8):d,mp);if(!r||!r.best)throw new Error('таймаут');
+const r=await sfPos(w,fen,lg.length==1?Math.min(d,8):d,mp);if(!r||!r.best)throw new Error('таймаут');
 const m=lg.find(x=>sqn(x[0])+sqn(x[1])==r.best.slice(0,4))||lg[0],a=r.inf[1]?r.inf[1].sc:0,b2=r.inf[2];
-return{sc:a,m,pv:r.inf[1]&&r.inf[1].pv,sc2:b2?b2.sc:null,only:!!(chk&&lg.length>2&&sqn(m[0])+sqn(m[1])==chk&&Math.abs(a)<9e4&&b2&&b2.sc<a-150)}}
+return{sc:a,m,pv:r.inf[1]&&r.inf[1].pv,sc2:b2?b2.sc:null,only:!!(chk&&lg.length>2&&sqn(m[0])+sqn(m[1])==chk&&Math.abs(a)<9e4&&b2&&wp(a)-wp(b2.sc)>=20)}}
 async function runSF(items,d,prog){const N=Math.max(1,Math.min((navigator.hardwareConcurrency||2)-1,6));
 const st=await Promise.allSettled(Array.from({length:N},sfStart)),ws=st.filter(x=>x.status=='fulfilled').map(x=>x.value);
 if(!ws.length)throw st[0].reason;
@@ -180,22 +180,20 @@ let ps;const ca=new Chess(fa);
 if(/#/.test(m.san))ps=MATE-1;else if(ca.game_over())ps=0;
 else if(bestFT==m.from+m.to)ps=R.sc;else ps=-RN.sc;
 const bs=R.sc,pm=i?mv[i-1]:null,mb=i?-pm.ps:0,prevLw=pm?pm.lw:0;
-let loss=Math.max(0,bs-ps);const best=bestFT==m.from+m.to||loss<=0;if(best)loss=0;
+let loss=Math.max(0,bs-ps);const best=bestFT==m.from+m.to||/#/.test(m.san);if(best)loss=0;
 const lw=best?0:Math.max(0,wp(bs)-wp(ps)),wa=wp(ps),dw=wa-wp(mb),acc=Math.max(0,Math.min(100,103.1668*Math.exp(-0.04354*lw)-3.1669)),bk=i<22?book(sans):null;
 const cv=ca.moves({verbose:true}).filter(x=>x.to==m.to&&x.captured).map(x=>V[x.piece]);
 const toSq=(8-m.to[1])*16+'abcdefgh'.indexOf(m.to[0]),dfd=att(parse(fa).b,toSq,m.color=='w');
 const sac=cv.length>0&&V[m.piece]>=300&&V[m.piece]-(V[m.captured]||0)>=200&&(Math.min(...cv)<=V[m.piece]-150||!dfd);
-let pvSac=false;
-try{if(RN.pv&&RN.pv.length>1){const mt=f=>{let s=0;for(const ch of f.split(' ')[0]){const v=V[ch.toLowerCase()];if(v&&/[a-z]/i.test(ch))s+=ch==ch.toUpperCase()?v:-v}return s},sg=m.color=='w'?1:-1,m0=sg*mt(fb),c2=new Chess(fa),mk=u=>u&&c2.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]});
-if(mk(RN.pv[0])){const a1=sg*mt(c2.fen());let a2=a1;if(mk(RN.pv[1]))a2=sg*mt(c2.fen());pvSac=Math.min(a1,a2)-m0<=-200}}}catch(e){}
+let sacOK=sac;try{if(RN.pv&&RN.pv.length){const lz=lineMat(fb,[m.from+m.to+(m.promotion||''),...RN.pv.slice(0,7)],m.color);sacOK=lz.mn<=-250}}catch(e){}
 let c;
 if(bk&&lw<=5)c='book';
-else if((sac||pvSac)&&lw<=3&&wa>=45&&(wp(bs)<97||ps>9e4))c='brilliant';
-else if(lw<=2&&((dw>=15&&prevLw>=7)||(ps>9e4&&mb<9e4)||(best&&R.only&&bs<500&&bs>-400&&!(pm&&pm.captured&&m.captured&&pm.to==m.to))))c='great';
+else if(sacOK&&lw<=2&&wa>=50&&(wp(bs)<85||ps>9e4))c='brilliant';
+else if(lw<=2&&((dw>=15&&prevLw>=7)||(ps>9e4&&mb<9e4&&wp(mb)<90)||(best&&R.only&&bs<500&&bs>-400&&!(pm&&pm.captured&&m.captured&&pm.to==m.to))))c='great';
 else if(prevLw>=10&&lw>=7&&lw<25&&wp(bs)>=60)c='miss';
 else c=best?'best':lw<=2?'excellent':lw<=5?'good':lw<=10?'inacc':lw<=20?'mistake':'blunder';
 let rp=null,bl=null,wk='',bpv='',rpv='',bpvU=[],rpvU=[],gwhy='';
-if(c=='brilliant'||c=='great'){try{const u=[m.from+m.to+(m.promotion||''),...(RN.pv||[]).slice(0,5)];gwhy=whyGood(m,fb,u,ps,bs,mb,R,sac);if(u.length>1){bpv=pvSan(fb,u,6);bpvU=u}}catch(e){}}
+if(c=='brilliant'||c=='great'){try{const tot=ps>9e4?Math.min(2*mateIn(ps)-1,15):6,u=[m.from+m.to+(m.promotion||''),...(RN.pv||[]).slice(0,tot-1)];gwhy=whyGood(m,fb,u,ps,bs,mb,R,sacOK);if(u.length>1){bpv=pvSan(fb,u,tot);bpvU=u}}catch(e){}}
 if(['inacc','mistake','miss','blunder'].includes(c)){try{bpv=pvSan(fb,R.pv,5);rpv=RN.pv?pvSan(fa,RN.pv,5):'';bpvU=(R.pv||[]).slice(0,5);rpvU=(RN.pv||[]).slice(0,5)}catch(e){}}
 if(['inacc','mistake','miss','blunder'].includes(c)){{const pb=parse(fa).b;wk=hang(pb,m.color=='w').map(q=>PN[pb[q].toLowerCase()].toLowerCase()+' '+sqn(q)).join(', ')}const sg=m.color=='w'?1:-1,dd=4,pk=o=>o&&{san:o.san,piece:o.piece,from:o.from,to:o.to,captured:o.captured};
 if(!/#/.test(m.san)&&!ca.game_over()&&RN.m){const x=pvx(fa,dd,RN.m);if(x){const l=mvs(fa,[x.m1,x.m2]);if(l[0])rp={a:pk(l[0]),d:sg*x.d}}}
@@ -279,7 +277,10 @@ let PIMG=false,tryMode=false,sel=null,gh=null,sfOne=null,tryId=0,snd=true,AC=nul
 {const im=new Image();im.onload=()=>{PIMG=true;if(A)render()};im.src='pieces/wK.svg'}
 const matF=f=>{let s=0;for(const ch of f.split(' ')[0]){const v=V[ch.toLowerCase()];if(v&&/[a-z]/i.test(ch))s+=ch==ch.toUpperCase()?v:-v}return s};
 const mateIn=sc=>{const a=Math.abs(sc);return a>=98000&&a<=99000?99000-a:Math.ceil((1e5-a)/2)};
-function lineMat(fb,u,col){const c=new Chess(fb),sg=col=='w'?1:-1,m0=sg*matF(fb);let mn=0,fin=0,k=0;for(const x of u){if(!c.move({from:x.slice(0,2),to:x.slice(2,4),promotion:x[4]}))break;k++;if(k%2==1){fin=sg*matF(c.fen())-m0;mn=Math.min(mn,fin)}}return{mn,fin}}
+function lineMat(fb,u,col){const c=new Chess(fb),sg=col=='w'?1:-1,m0=sg*matF(fb),ms=[];
+for(const x of u){const mv=c.move({from:x.slice(0,2),to:x.slice(2,4),promotion:x[4]});if(!mv)break;ms.push({cap:!!mv.captured,v:sg*matF(c.fen())-m0})}
+let mn=0,fin=0;for(let k=0;k<ms.length;k++){const last=k==ms.length-1;if(!(k+1<ms.length&&ms[k+1].cap)&&!(last&&ms[k].cap)){fin=ms[k].v;mn=Math.min(mn,ms[k].v)}}
+return{mn,fin}}
 function whyGood(m,fb,u,ps,bs,mb,R,sacF){const r=[],N=x=>(x/100).toFixed(1),lm=lineMat(fb,u,m.color);
 if(ps>9e4)r.push(`форсирует мат в ${mateIn(ps)}`);
 if(lm.mn<=-200)r.push(`жертвует ${N(-lm.mn)} пешки материала`+(ps>9e4?'':lm.fin>=-100?' и возвращает его':' ради атаки и позиции'));
@@ -329,7 +330,7 @@ catch(e){gl.textContent='Не удалось загрузить: '+(e.message||'
 $('fnd').onclick=findGames;try{$('nick').value=localStorage.getItem('nick')||''}catch(e){}
 /* свой ход на доске */
 async function evalPos(fen){const c=new Chess(fen);if(c.game_over())return{sc:c.in_checkmate()?-MATE:0};
-try{if(!sfOne)sfOne=await sfStart();const r=await sfGo(sfOne,fen,14,1);if(r&&r.inf[1])return{sc:r.inf[1].sc,pv:r.inf[1].pv}}catch(e){sfOne=null}
+try{if(!sfOne)sfOne=await sfStart();const r=await sfGo(sfOne,fen,14,1,true);if(r&&r.inf[1])return{sc:r.inf[1].sc,pv:r.inf[1].pv}}catch(e){sfOne=null}
 await T(0);return{sc:root(fen,7).sc}}
 async function tryMove(fen,mm){const w=fen.split(' ')[1]=='w',c=new Chess(fen);c.move(mm.san);const af=c.fen(),my=++tryId;
 gh={fen:af,mv:{from:mm.from,to:mm.to,san:mm.san},ev:null,o:{t:'Считаю…',c:'var(--mut)',x:'Оцениваю ваш ход…'}};render();
