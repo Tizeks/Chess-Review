@@ -124,25 +124,27 @@ w.onerror=e=>{clearTimeout(t);w.terminate();rej(new Error(e&&e.message||'оши�
 w.onmessage=e=>{const l=String(e.data);if(l.startsWith('uciok')){w.postMessage('setoption name Threads value 1');w.postMessage('setoption name Hash value 16');w.postMessage('setoption name MultiPV value 2');w.postMessage('isready')}
 else if(l.startsWith('readyok')){clearTimeout(t);w.onmessage=null;w.onerror=null;res(w)}};
 w.postMessage('uci')})}
-function sfGo(w,fen,d,mp,fresh){return new Promise(res=>{const inf={};
+function sfGo(w,fen,d,mp,fresh,sm){return new Promise(res=>{const inf={};
 const t1=setTimeout(()=>w.postMessage('stop'),40000),t2=setTimeout(()=>{w.onmessage=null;res(null)},55000);
 w.onmessage=e=>{const l=String(e.data);
 if(l.startsWith('info')&&/ pv /.test(l)&&/ score /.test(l)&&!/ (lower|upper)bound/.test(l)){const mk=l.match(/ multipv (\d+)/),cp=l.match(/ score cp (-?\d+)/),ma=l.match(/ score mate (-?\d+)/),pv=l.match(/ pv (.+)$/),dp=l.match(/ depth (\d+)/);
 if(cp||ma){const k=mk?+mk[1]:1,sc=cp?+cp[1]:(+ma[1]>0?1:-1)*(99000-Math.abs(+ma[1]));inf[k]={sc,mv:pv[1].split(' ')[0],pv:pv[1].trim().split(' ')};}}
 else if(l.startsWith('bestmove')){clearTimeout(t1);clearTimeout(t2);w.onmessage=null;res({inf,best:l.split(' ')[1]})}};
-if(fresh)w.postMessage('ucinewgame');w.postMessage('setoption name MultiPV value '+mp);w.postMessage('position fen '+fen);w.postMessage('go depth '+d)})}
-async function sfPos(w,fen,d,mp){let r=await sfGo(w,fen,Math.min(d,10),mp,true);if(r&&r.inf[1]&&Math.abs(r.inf[1].sc)<1000&&d>10)r=await sfGo(w,fen,d,mp,false);return r}
-async function sfRoot(w,fen,d,chk,mp){const s=parse(fen),lg=gen(s).filter(m=>go(s,m,()=>1)!==undefined);
+if(fresh)w.postMessage('ucinewgame');w.postMessage('setoption name MultiPV value '+mp);w.postMessage('position fen '+fen);w.postMessage('go depth '+d+(sm?' searchmoves '+sm:''))})}
+async function sfPos(w,fen,d,mp,fresh){let r=await sfGo(w,fen,Math.min(d,10),mp,fresh);if(r&&r.inf[1]&&Math.abs(r.inf[1].sc)<1000&&d>10)r=await sfGo(w,fen,d,mp,false);return r}
+async function sfRoot(w,fen,d,chk,mp,fresh){const s=parse(fen),lg=gen(s).filter(m=>go(s,m,()=>1)!==undefined);
 if(!lg.length)return root(fen,1);
-const r=await sfPos(w,fen,lg.length==1?Math.min(d,8):d,mp);if(!r||!r.best)throw new Error('таймаут');
-const m=lg.find(x=>sqn(x[0])+sqn(x[1])==r.best.slice(0,4))||lg[0],a=r.inf[1]?r.inf[1].sc:0,b2=r.inf[2];
-return{sc:a,m,pv:r.inf[1]&&r.inf[1].pv,sc2:b2?b2.sc:null,only:!!(chk&&lg.length>2&&sqn(m[0])+sqn(m[1])==chk&&Math.abs(a)<9e4&&b2&&wp(a)-wp(b2.sc)>=20)}}
+const dd=lg.length==1?Math.min(d,8):d,r=await sfPos(w,fen,dd,1,fresh);if(!r||!r.best)throw new Error('таймаут');
+const uc=x=>sqn(x[0])+sqn(x[1])+(x[2]?'q':''),m=lg.find(x=>sqn(x[0])+sqn(x[1])==r.best.slice(0,4))||lg[0],a=r.inf[1]?r.inf[1].sc:0;
+let sc2=null,only=false;
+if(chk&&lg.length>2&&sqn(m[0])+sqn(m[1])==chk&&((Math.abs(a)<9e4&&wp(a)<92&&wp(a)>20)||a>9e4)){const r2=await sfGo(w,fen,Math.max(8,dd-4),1,false,lg.filter(x=>x!==m).map(uc).join(' '));if(r2&&r2.inf[1]){sc2=r2.inf[1].sc;only=a>9e4?(sc2<9e4||mateIn(sc2)>mateIn(a)):wp(a)-wp(sc2)>=20}}
+return{sc:a,m,pv:r.inf[1]&&r.inf[1].pv,sc2,only}}
 async function runSF(items,d,prog){const N=Math.max(1,Math.min((navigator.hardwareConcurrency||2)-1,6));
 const st=await Promise.allSettled(Array.from({length:N},sfStart)),ws=st.filter(x=>x.status=='fulfilled').map(x=>x.value);
 if(!ws.length)throw st[0].reason;
-const BS=4,RT=[],orph=[];let nb=0,done=0;
+const BS=6,RT=[],orph=[];let nb=0,done=0;
 await Promise.all(ws.map(async w=>{for(;;){const s=nb++*BS;if(s>=items.length)break;
-for(let i=s;i<Math.min(items.length,s+BS);i++){try{RT[i]=await sfRoot(w,items[i].fen,d,items[i].chk,i<10?1:2)}catch(e){orph.push(i)}prog(++done)}}}));
+for(let i=s;i<Math.min(items.length,s+BS);i++){try{RT[i]=await sfRoot(w,items[i].fen,d,items[i].chk,1,i==s)}catch(e){orph.push(i)}prog(++done)}}}));
 ws.forEach(w=>w.terminate());
 for(const i of orph){RT[i]=root(items[i].fen,ownD(d),items[i].chk);await T(0)}
 return RT}
@@ -189,13 +191,13 @@ const sac=cv.length>0&&V[m.piece]>=300&&V[m.piece]-(V[m.captured]||0)>=200&&(Mat
 let sacOK=sac;try{if(RN.pv&&RN.pv.length){const lz=lineMat(fb,[m.from+m.to+(m.promotion||''),...RN.pv.slice(0,7)],m.color);sacOK=lz.mn<=-250}}catch(e){}
 let c;
 if(bk&&lw<=5)c='book';
-else if(sacOK&&lw<=2&&wa>=50&&(wp(bs)<85||ps>9e4))c='brilliant';
+else if(sacOK&&lw<=2&&wa>=50&&(ps>9e4?R.only:wp(bs)<85))c='brilliant';
 else if(lw<=2&&((dw>=15&&prevLw>=7)||(ps>9e4&&mb<500)||(best&&R.only&&wp(bs)<92&&wp(bs)>20&&!(pm&&pm.captured&&m.captured&&pm.to==m.to))))c='great';
 else if(bs>9e4&&!best&&((ps<9e4&&wa<80)||mateIn(bs)==1))c='miss';
 else if(prevLw>=6&&lw>=6&&lw<25&&wp(bs)>=55)c='miss';
 else c=best?'best':lw<=2?'excellent':lw<=5?'good':lw<=10?'inacc':lw<=20?'mistake':'blunder';
 let rp=null,bl=null,wk='',bpv='',rpv='',bpvU=[],rpvU=[],gwhy='';
-if(c=='brilliant'||c=='great'){try{const tot=ps>9e4?Math.min(2*mateIn(ps)-1,15):6,u=[m.from+m.to+(m.promotion||''),...(RN.pv||[]).slice(0,tot-1)];gwhy=whyGood(m,fb,u,ps,bs,mb,R,sacOK);if(u.length>1){bpv=pvSan(fb,u,tot);bpvU=u}}catch(e){}}
+if(c=='brilliant'||c=='great'){try{const pm=ps>9e4?mateIn(ps)+(best?0:1):0,tot=ps>9e4?Math.min(2*pm-1,15):6,u=[m.from+m.to+(m.promotion||''),...(RN.pv||[]).slice(0,tot-1)];gwhy=whyGood(m,fb,u,ps,bs,mb,R,sacOK,pm);if(u.length>1){bpv=pvSan(fb,u,tot);bpvU=u}}catch(e){}}
 if(['inacc','mistake','miss','blunder'].includes(c)){try{bpv=pvSan(fb,R.pv,5);rpv=RN.pv?pvSan(fa,RN.pv,5):'';bpvU=(R.pv||[]).slice(0,5);rpvU=(RN.pv||[]).slice(0,5)}catch(e){}}
 if(['inacc','mistake','miss','blunder'].includes(c)){{const pb=parse(fa).b;wk=hang(pb,m.color=='w').map(q=>PN[pb[q].toLowerCase()].toLowerCase()+' '+sqn(q)).join(', ')}const sg=m.color=='w'?1:-1,dd=4,pk=o=>o&&{san:o.san,piece:o.piece,from:o.from,to:o.to,captured:o.captured};
 if(!/#/.test(m.san)&&!ca.game_over()&&RN.m){const x=pvx(fa,dd,RN.m);if(x){const l=mvs(fa,[x.m1,x.m2]);if(l[0])rp={a:pk(l[0]),d:sg*x.d}}}
@@ -284,8 +286,8 @@ function lineMat(fb,u,col){const c=new Chess(fb),sg=col=='w'?1:-1,m0=sg*matF(fb)
 for(const x of u){const mv=c.move({from:x.slice(0,2),to:x.slice(2,4),promotion:x[4]});if(!mv)break;ms.push({cap:!!mv.captured,v:sg*matF(c.fen())-m0})}
 let mn=0,fin=0;for(let k=0;k<ms.length;k++){const last=k==ms.length-1;if(!(k+1<ms.length&&ms[k+1].cap)&&!(last&&ms[k].cap)){fin=ms[k].v;mn=Math.min(mn,ms[k].v)}}
 return{mn,fin}}
-function whyGood(m,fb,u,ps,bs,mb,R,sacF){const r=[],N=x=>(x/100).toFixed(1),lm=lineMat(fb,u,m.color);
-if(ps>9e4)r.push(`форсирует мат в ${mateIn(ps)}`);
+function whyGood(m,fb,u,ps,bs,mb,R,sacF,mN){const r=[],N=x=>(x/100).toFixed(1),lm=lineMat(fb,u,m.color);
+if(ps>9e4)r.push(`форсирует мат в ${mN}`);
 if(lm.mn<=-200)r.push(`жертвует ${N(-lm.mn)} пешки материала`+(ps>9e4?'':lm.fin>=-100?' и возвращает его':' ради атаки и позиции'));
 else if(sacF&&ps<=9e4)r.push('отдаёт материал под бой, но оценка остаётся хорошей');
 else if(lm.fin>=100)r.push(`выигрывает ${N(lm.fin)} пешки материала`);
